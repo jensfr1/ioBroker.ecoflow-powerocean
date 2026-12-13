@@ -6,6 +6,17 @@ exports.mergeSnapshot = mergeSnapshot;
 exports.sumPhases = sumPhases;
 exports.averagePhases = averagePhases;
 exports.hasPayload = hasPayload;
+const EMPTY_STATUS = {
+    workMode: null,
+    systemState: null,
+    controlMode: null,
+    backupReservePercent: null,
+    socCeilingPercent: null,
+    stormGuard: null,
+    powerSavingMode: null,
+    powerSavingEntryW: null,
+    powerSavingExitW: null,
+};
 function emptySnapshot(sn) {
     return {
         sn,
@@ -21,6 +32,9 @@ function emptySnapshot(sn) {
         phases: { a: null, b: null, c: null },
         pvStrings: new Map(),
         batteryPacks: new Map(),
+        gridVoltages: { a: null, b: null, c: null },
+        gridFrequencyHz: null,
+        status: { ...EMPTY_STATUS },
     };
 }
 const EMPTY_PHASE = {
@@ -112,6 +126,8 @@ function mergeSnapshot(sn, previous, msg, now = Date.now()) {
         phases: { ...base.phases },
         pvStrings: new Map(base.pvStrings),
         batteryPacks: new Map(base.batteryPacks),
+        gridVoltages: { ...base.gridVoltages },
+        status: { ...base.status },
     };
     /*
      * Sobald das Geraet die Hauslast einmal selbst gemeldet hat, wird sie nie
@@ -207,6 +223,22 @@ function mergeSnapshot(sn, previous, msg, now = Date.now()) {
         }
         for (const [index, power] of t.pvStrings) {
             s.pvStrings.set(index, power);
+        }
+        for (const [index, volt] of t.gridPhaseVoltages) {
+            const key = keys[index];
+            if (key) {
+                s.gridVoltages[key] = volt;
+            }
+        }
+        if (t.gridFrequencyHz !== null) {
+            s.gridFrequencyHz = t.gridFrequencyHz;
+        }
+        // Nur uebernehmen, was der Rahmen traegt - null heisst "nicht dabei", nie "aus"
+        for (const key of Object.keys(EMPTY_STATUS)) {
+            const value = t[key];
+            if (value !== null) {
+                s.status[key] = value;
+            }
         }
     }
     for (const pack of msg.po2BatteryPacks) {

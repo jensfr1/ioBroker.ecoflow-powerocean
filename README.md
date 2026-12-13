@@ -93,6 +93,8 @@ ecoflow-powerocean.0
 ├── battery.packs.<n>.*             per battery module (soc, temperature,
 │                                   cellVoltage, remainingWh, power, soh, cycles)
 ├── grid.power                 W    positive = import, negative = export
+├── grid.voltage<A|B|C>        V    Ocean 2: at the grid connection
+├── grid.frequency             Hz   Ocean 2: 0 during a grid outage
 ├── house.power                W    calculated, see below
 ├── inverter.power             W    inverter AC output
 ├── energy.gridImported        Wh   cumulative counters, restart-proof
@@ -101,8 +103,18 @@ ecoflow-powerocean.0
 ├── energy.batteryCharged      Wh
 ├── energy.batteryDischarged   Wh
 ├── energy.houseConsumed       Wh
-└── phases.<a|b|c>.*           V / A / W / var / VA
+├── phases.<a|b|c>.*           V / A / W / var / VA
+└── status.*                        Ocean 2 only, read-only (see below)
 ```
+
+**`status.*` (Ocean 2)** shows how the system is set up and what it is doing:
+`workMode` (`self_use` or `ai_schedule`), `systemState` (`running`,
+`idle`, `stop`, …), `controlMode` (what currently overrides the operating
+mode, `none` if nothing — for example `storm_guard` or `grid_operator`),
+`backupReserve` and `socCeiling` in %, `stormGuard`, and the power saving
+mode with its entry and exit thresholds. The device sends these only in its
+full status report, about every five minutes, so they can take that long to
+appear after the adapter starts. The adapter does not change any of them.
 
 **`house.power` comes from the device**, which reports it balanced against
 solar, battery and grid in the same instant. Only when that field is missing
@@ -130,6 +142,17 @@ npx tsx test/live-check.ts <email> <password> <serial>
 ```
 
 ## Changelog
+
+### 0.7.0
+
+- **Ocean 2: operating status, read-only.** New `status.*` states for the
+  operating mode, system state, overriding control mode, backup reserve, charge
+  limit, storm guard and power saving mode, and `grid.voltageA/B/C` and
+  `grid.frequency` measured at the grid connection. Field mapping from
+  shuette42/ecoflow-energy-ha, checked against a live `RE11`. The states are
+  created only once the device reports them
+- When one message carries several telemetry blocks, they are now merged
+  instead of the last one replacing the others
 
 ### 0.6.3
 

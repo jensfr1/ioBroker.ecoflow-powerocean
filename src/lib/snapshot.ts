@@ -81,7 +81,44 @@ export interface Snapshot {
     /** PV-String-Leistungen: Index -> Watt. */
     pvStrings: Map<number, number>;
     batteryPacks: Map<number, BatteryPack>;
+    /** Netzspannung je Phase in V (Ocean 2, Block 4.4). */
+    gridVoltages: { a: number | null; b: number | null; c: number | null };
+    /** Netzfrequenz in Hz (Ocean 2, Phase A aus Block 4.4). */
+    gridFrequencyHz: number | null;
+    /**
+     * Statusfelder des Ocean 2. Sie kommen nur im vollen Snapshot (Antwort auf
+     * latestQuotas), deshalb bleibt zwischen zwei Snapshots der letzte Stand.
+     */
+    status: DeviceStatus;
 }
+
+export interface DeviceStatus {
+    /** self_use | ai_schedule */
+    workMode: string | null;
+    /** running, idle, stop, maintain, init oder startup_... */
+    systemState: string | null;
+    /** Was den Arbeitsmodus gerade uebersteuert, none = nichts. */
+    controlMode: string | null;
+    backupReservePercent: number | null;
+    socCeilingPercent: number | null;
+    stormGuard: boolean | null;
+    /** deep | standard | off */
+    powerSavingMode: string | null;
+    powerSavingEntryW: number | null;
+    powerSavingExitW: number | null;
+}
+
+const EMPTY_STATUS: DeviceStatus = {
+    workMode: null,
+    systemState: null,
+    controlMode: null,
+    backupReservePercent: null,
+    socCeilingPercent: null,
+    stormGuard: null,
+    powerSavingMode: null,
+    powerSavingEntryW: null,
+    powerSavingExitW: null,
+};
 
 export function emptySnapshot(sn: string): Snapshot {
     return {
@@ -98,6 +135,9 @@ export function emptySnapshot(sn: string): Snapshot {
         phases: { a: null, b: null, c: null },
         pvStrings: new Map(),
         batteryPacks: new Map(),
+        gridVoltages: { a: null, b: null, c: null },
+        gridFrequencyHz: null,
+        status: { ...EMPTY_STATUS },
     };
 }
 
@@ -197,6 +237,8 @@ export function mergeSnapshot(sn: string, previous: Snapshot | null, msg: Decode
         phases: { ...base.phases },
         pvStrings: new Map(base.pvStrings),
         batteryPacks: new Map(base.batteryPacks),
+        gridVoltages: { ...base.gridVoltages },
+        status: { ...base.status },
     };
 
     /*
@@ -296,6 +338,22 @@ export function mergeSnapshot(sn: string, previous: Snapshot | null, msg: Decode
         }
         for (const [index, power] of t.pvStrings) {
             s.pvStrings.set(index, power);
+        }
+        for (const [index, volt] of t.gridPhaseVoltages) {
+            const key = keys[index];
+            if (key) {
+                s.gridVoltages[key] = volt;
+            }
+        }
+        if (t.gridFrequencyHz !== null) {
+            s.gridFrequencyHz = t.gridFrequencyHz;
+        }
+        // Nur uebernehmen, was der Rahmen traegt - null heisst "nicht dabei", nie "aus"
+        for (const key of Object.keys(EMPTY_STATUS) as Array<keyof DeviceStatus>) {
+            const value = t[key];
+            if (value !== null) {
+                (s.status as unknown as Record<string, unknown>)[key] = value;
+            }
         }
     }
     for (const pack of msg.po2BatteryPacks) {

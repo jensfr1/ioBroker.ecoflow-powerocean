@@ -16,6 +16,9 @@ import {
     PHASE_TOTAL_STATES,
     PACK_STATES,
     PHASE_KEYS,
+    GRID_DETAIL_STATES,
+    STATUS_CHANNEL,
+    STATUS_STATES,
     type StateDef,
 } from './lib/objects';
 
@@ -148,6 +151,54 @@ class EcoflowPowerOceanAdapter extends utils.Adapter {
     }
 
     /**
+     * Netzseite und Betriebszustand der Ocean 2. Die Objekte entstehen erst mit
+     * dem ersten Wert, damit Anlagen ohne diese Felder keine leeren States haben.
+     */
+    private async writeOcean2Status(
+        s: Snapshot,
+        set: (id: string, value: number | string | boolean | null) => Promise<void>,
+    ): Promise<void> {
+        const g = s.gridVoltages;
+        if (g.a !== null || g.b !== null || g.c !== null || s.gridFrequencyHz !== null) {
+            if (!this.createdObjects.has('grid.details')) {
+                this.createdObjects.add('grid.details');
+                for (const def of GRID_DETAIL_STATES) {
+                    await this.defineState(def);
+                }
+            }
+            await set('grid.voltageA', round(g.a, 1));
+            await set('grid.voltageB', round(g.b, 1));
+            await set('grid.voltageC', round(g.c, 1));
+            await set('grid.frequency', round(s.gridFrequencyHz, 2));
+        }
+
+        const st = s.status;
+        if (Object.values(st).every(v => v === null)) {
+            return;
+        }
+        if (!this.createdObjects.has(STATUS_CHANNEL.id)) {
+            this.createdObjects.add(STATUS_CHANNEL.id);
+            await this.setObjectNotExistsAsync(STATUS_CHANNEL.id, {
+                type: 'channel',
+                common: { name: STATUS_CHANNEL.name },
+                native: {},
+            });
+            for (const def of STATUS_STATES) {
+                await this.defineState(def);
+            }
+        }
+        await set('status.workMode', st.workMode);
+        await set('status.systemState', st.systemState);
+        await set('status.controlMode', st.controlMode);
+        await set('status.backupReserve', round(st.backupReservePercent));
+        await set('status.socCeiling', round(st.socCeilingPercent));
+        await set('status.stormGuard', st.stormGuard);
+        await set('status.powerSavingMode', st.powerSavingMode);
+        await set('status.powerSavingEntry', round(st.powerSavingEntryW));
+        await set('status.powerSavingExit', round(st.powerSavingExitW));
+    }
+
+    /**
      * Legt PV-String- bzw. Batterie-Modul-Objekte beim ersten Auftreten an.
      */
     private async ensureDynamicChannel(
@@ -264,6 +315,8 @@ class EcoflowPowerOceanAdapter extends utils.Adapter {
         await set('phases.total.apparentPower', round(sumPhases(s, 'apparentPower')));
         await set('phases.total.current', round(sumPhases(s, 'current'), 2));
         await set('phases.total.voltageAvg', round(averagePhases(s, 'voltage'), 1));
+
+        await this.writeOcean2Status(s, set);
 
         for (const [index, power] of s.pvStrings) {
             const channelId = `pv.strings.${index}`;

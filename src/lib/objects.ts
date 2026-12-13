@@ -45,6 +45,111 @@ export const CHANNELS: ChannelDef[] = [
     { id: 'phases', name: { en: 'Phases', de: 'Phasen' } },
 ];
 
+/** Nur bei Geraeten, die einen Betriebszustand melden (Ocean 2) - main.ts legt ihn bei Bedarf an. */
+export const STATUS_CHANNEL: ChannelDef = { id: 'status', name: { en: 'Operating status', de: 'Betriebszustand' } };
+
+/**
+ * Netzseite der Ocean 2 (Block 4.4) - gemessen am Netzanschluss, nicht am
+ * Wechselrichter wie phases.*. Legt main.ts erst an, wenn Werte kommen.
+ */
+export const GRID_DETAIL_STATES: StateDef[] = [
+    ...(['a', 'b', 'c'] as const).map(p => ({
+        id: `grid.voltage${p.toUpperCase()}`,
+        name: { en: `Grid voltage phase ${p.toUpperCase()}`, de: `Netzspannung Phase ${p.toUpperCase()}` },
+        type: 'number' as const,
+        role: 'value.voltage',
+        unit: 'V',
+    })),
+    {
+        id: 'grid.frequency',
+        name: { en: 'Grid frequency', de: 'Netzfrequenz' },
+        desc: { en: '0 Hz during a grid outage', de: '0 Hz bei Netzausfall' },
+        type: 'number',
+        role: 'value.frequency',
+        unit: 'Hz',
+    },
+];
+
+/**
+ * Betriebszustand der Ocean 2 - nur lesend. Die Werte kommen nur im vollen
+ * Snapshot, etwa alle fuenf Minuten. Feldzuordnung nach ecoflow-energy-ha
+ * (shuette42), an einer RE11 gegengeprueft.
+ */
+export const STATUS_STATES: StateDef[] = [
+    {
+        id: 'status.workMode',
+        name: { en: 'Operating mode', de: 'Arbeitsmodus' },
+        desc: { en: 'self_use or ai_schedule', de: 'self_use (Eigenverbrauch) oder ai_schedule (KI-Zeitplan)' },
+        type: 'string',
+        role: 'text',
+    },
+    {
+        id: 'status.systemState',
+        name: { en: 'System state', de: 'Systemzustand' },
+        desc: {
+            en: 'running, idle, stop, maintain, init, startup_*',
+            de: 'running, idle, stop, maintain, init, startup_*',
+        },
+        type: 'string',
+        role: 'text',
+    },
+    {
+        id: 'status.controlMode',
+        name: { en: 'Overriding control', de: 'Übersteuert durch' },
+        desc: {
+            en: 'What currently overrides the operating mode; none = nothing (e.g. storm_guard, ac_backup, grid_operator)',
+            de: 'Was den Arbeitsmodus gerade übersteuert; none = nichts (z. B. storm_guard, ac_backup, grid_operator)',
+        },
+        type: 'string',
+        role: 'text',
+    },
+    {
+        id: 'status.backupReserve',
+        name: { en: 'Backup reserve', de: 'Backup-Reserve' },
+        type: 'number',
+        role: 'value',
+        unit: '%',
+        min: 0,
+        max: 100,
+    },
+    {
+        id: 'status.socCeiling',
+        name: { en: 'Charge limit', de: 'Ladeobergrenze' },
+        type: 'number',
+        role: 'value',
+        unit: '%',
+        min: 0,
+        max: 100,
+    },
+    {
+        id: 'status.stormGuard',
+        name: { en: 'Storm guard', de: 'Sturmwächter' },
+        type: 'boolean',
+        role: 'indicator',
+    },
+    {
+        id: 'status.powerSavingMode',
+        name: { en: 'Power saving mode', de: 'Energiesparmodus' },
+        desc: { en: 'deep, standard or off', de: 'deep (tief), standard oder off (aus)' },
+        type: 'string',
+        role: 'text',
+    },
+    {
+        id: 'status.powerSavingEntry',
+        name: { en: 'Power saving entry threshold', de: 'Energiesparmodus Einschaltschwelle' },
+        type: 'number',
+        role: 'value.power',
+        unit: 'W',
+    },
+    {
+        id: 'status.powerSavingExit',
+        name: { en: 'Power saving exit threshold', de: 'Energiesparmodus Ausschaltschwelle' },
+        type: 'number',
+        role: 'value.power',
+        unit: 'W',
+    },
+];
+
 export const STATES: StateDef[] = [
     {
         id: 'info.lastUpdate',

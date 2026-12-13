@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { decodeMqttPayload } from '../src/lib/protobuf';
 import {
     mergeSnapshot,
@@ -30,6 +32,17 @@ const telemetry = (partial: Partial<NonNullable<DecodedMessage['po2Telemetry']>>
     pcsTotalW: null,
     phases: new Map(),
     pvStrings: new Map(),
+    gridPhaseVoltages: new Map(),
+    gridFrequencyHz: null,
+    workMode: null,
+    systemState: null,
+    controlMode: null,
+    backupReservePercent: null,
+    socCeilingPercent: null,
+    stormGuard: null,
+    powerSavingMode: null,
+    powerSavingEntryW: null,
+    powerSavingExitW: null,
     ...partial,
 });
 
@@ -303,5 +316,61 @@ describe('AC-Vorzeichen RE42/RE43', () => {
     it('ein ruhender Wechselrichter bleibt bei 0, nicht -0', () => {
         const s = mergeSnapshot('RE43TEST00000001', null, message({ po2Telemetry: telemetry({ pcsTotalW: 0 }) }));
         expect(Object.is(s.inverterPowerW, 0)).toBe(true);
+    });
+});
+
+describe('Ocean 2: Betriebszustand aus dem vollen Snapshot', () => {
+    // Echter Snapshot einer RE11 vom 13.12.2026, Seriennummer laengengleich ersetzt
+    const hex = readFileSync(join(__dirname, 'fixtures', 'status-snapshot-2026-12-13.hex'), 'utf8').trim();
+    const snapshotMsg = decodeMqttPayload(new Uint8Array(Buffer.from(hex, 'hex')));
+
+    it('uebernimmt Modus, Zustand, Reserve, Sturmwaechter und Energiesparmodus', () => {
+        const s = mergeSnapshot(SN, null, snapshotMsg, 1000);
+        expect(s.status).toEqual({
+            workMode: 'self_use',
+            systemState: 'running',
+            controlMode: 'none',
+            backupReservePercent: 50,
+            socCeilingPercent: 100,
+            stormGuard: false,
+            powerSavingMode: 'off',
+            powerSavingEntryW: 450,
+            powerSavingExitW: 900,
+        });
+    });
+
+    it('liest Netzspannungen und Frequenz aus 4.4', () => {
+        const s = mergeSnapshot(SN, null, snapshotMsg, 1000);
+        for (const v of [s.gridVoltages.a, s.gridVoltages.b, s.gridVoltages.c]) {
+            expect(v).toBeGreaterThan(200);
+            expect(v).toBeLessThan(260);
+        }
+        expect(s.gridFrequencyHz).toBeCloseTo(50, 0);
+    });
+
+    it('behaelt den Zustand, wenn ein Teil-Update ohne Statusfelder folgt', () => {
+        const first = mergeSnapshot(SN, null, snapshotMsg, 1000);
+        const delta = message({
+            po2Telemetry: {
+                ...snapshotMsg.po2Telemetry!,
+                workMode: null,
+                stormGuard: null,
+                backupReservePercent: null,
+            },
+        });
+        const s = mergeSnapshot(SN, first, delta, 2000);
+        expect(s.status.workMode).toBe('self_use');
+        expect(s.status.stormGuard).toBe(false);
+        expect(s.status.backupReservePercent).toBe(50);
+    });
+
+    it('nimmt explizite Werte als Aenderung (Sturmwaechter an, Reserve 0)', () => {
+        const first = mergeSnapshot(SN, null, snapshotMsg, 1000);
+        const update = message({
+            po2Telemetry: { ...snapshotMsg.po2Telemetry!, stormGuard: true, backupReservePercent: 0 },
+        });
+        const s = mergeSnapshot(SN, first, update, 2000);
+        expect(s.status.stormGuard).toBe(true);
+        expect(s.status.backupReservePercent).toBe(0);
     });
 });

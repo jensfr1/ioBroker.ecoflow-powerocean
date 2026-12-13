@@ -167,7 +167,104 @@ export interface DecodedPo2Telemetry {
     phases: Map<number, Partial<DecodedPhase>>;
     /** PV-String-Leistungen, Index -> Watt. */
     pvStrings: Map<number, number>;
+    /** Netzspannung je Phase (Block 4.4), Index 1-3 -> Volt. */
+    gridPhaseVoltages: Map<number, number>;
+    /** Netzfrequenz aus dem Phase-A-Eintrag von 4.4 (0 bei Netzausfall). */
+    gridFrequencyHz: number | null;
+    /*
+     * Statusfelder - kommen nur im vollen Snapshot (Antwort auf latestQuotas),
+     * nie in den Teil-Updates. null heisst deshalb "nicht in diesem Rahmen",
+     * nie "aus" oder 0. Zuordnung nach ecoflow-energy-ha (shuette42, MIT),
+     * am 13.12.2026 an der eigenen Anlage gegengeprueft.
+     */
+    /** Arbeitsmodus 3.2: self_use | ai_schedule. */
+    workMode: string | null;
+    /** Systemzustand 3.3: running, idle, stop, maintain, init, startup_* ... */
+    systemState: string | null;
+    /** Steuermodus 3.10: was den Arbeitsmodus gerade uebersteuert, none = nichts. */
+    controlMode: string | null;
+    /** Backup-Reserve in % (Feld 10). */
+    backupReservePercent: number | null;
+    /** Obergrenze des Ladestands in % (Feld 92), deckelt die Reserve. */
+    socCeilingPercent: number | null;
+    /** Sturmwaechter an (Feld 21.1). */
+    stormGuard: boolean | null;
+    /** Energiesparmodus 67.1: deep | standard | off. */
+    powerSavingMode: string | null;
+    /** Einschaltschwelle des Energiesparmodus in W (67.2). */
+    powerSavingEntryW: number | null;
+    /** Ausschaltschwelle des Energiesparmodus in W (67.3). */
+    powerSavingExitW: number | null;
 }
+
+/** 3.2 - eigene Nummerierung des Ocean 2 (die PowerOcean sendet 0/12). */
+export const PO2_WORK_MODES: Record<number, string> = { 1: 'self_use', 2: 'ai_schedule' };
+
+/** 3.3 - dieselben Werte wie ems_work_state der PowerOcean. */
+export const PO2_SYSTEM_STATES: Record<number, string> = {
+    0: 'none',
+    1: 'init',
+    2: 'idle',
+    3: 'startup_ext_bp',
+    4: 'startup_inner_bp',
+    5: 'startup_pv',
+    6: 'startup_grid',
+    7: 'running',
+    8: 'stop',
+    9: 'maintain',
+};
+
+/** 3.10 - 0 ist ein echter Wert: keine Uebersteuerung aktiv. */
+export const PO2_CONTROL_MODES: Record<number, string> = {
+    0: 'none',
+    1: 'soc_calibration',
+    2: 'storm_guard',
+    3: 'eco',
+    4: 'task',
+    5: 'schedule',
+    6: 'ac_backup',
+    7: 'grid_operator',
+    8: 'remote',
+    9: 'standby',
+    10: 'frequency_response',
+    11: 'third_party',
+};
+
+/** 67.1 - 0 ist ein echter Modus. */
+export const PO2_POWER_SAVING_MODES: Record<number, string> = { 0: 'deep', 2: 'standard', 3: 'off' };
+
+/** Deutsche Anzeigenamen fuer die Zustandsschluessel oben. */
+export const PO2_LABELS_DE: Record<string, string> = {
+    self_use: 'Eigenverbrauch',
+    ai_schedule: 'KI-Zeitplan',
+    none: 'keine',
+    init: 'Initialisierung',
+    idle: 'Leerlauf',
+    startup_ext_bp: 'Anlauf (externe Batterie)',
+    startup_inner_bp: 'Anlauf (Batterie)',
+    startup_pv: 'Anlauf (PV)',
+    startup_grid: 'Anlauf (Netz)',
+    running: 'läuft',
+    stop: 'gestoppt',
+    maintain: 'Wartung',
+    soc_calibration: 'SoC-Kalibrierung',
+    storm_guard: 'Sturmwächter',
+    eco: 'Eco',
+    task: 'Aufgabe',
+    schedule: 'Zeitplan',
+    ac_backup: 'AC-Backup',
+    grid_operator: 'Netzbetreiber',
+    remote: 'Fernsteuerung',
+    standby: 'Standby',
+    frequency_response: 'Frequenzregelung',
+    third_party: 'Drittanbieter',
+    deep: 'Tief',
+    standard: 'Standard',
+    off: 'aus',
+};
+
+/** Unbekannte Werte bleiben sichtbar statt zu verschwinden. */
+const zustand = (tabelle: Record<number, string>, wert: number): string => tabelle[wert] ?? `unknown_${wert}`;
 
 /** Batterie-Pack-Report der neuen Generation (cmdFunc 254, cmdId 46). */
 export interface DecodedPo2BatteryPack {
@@ -362,7 +459,64 @@ function decodePo2Telemetry(pdata: Uint8Array): DecodedPo2Telemetry {
         pcsTotalW: null,
         phases: new Map(),
         pvStrings: new Map(),
+        gridPhaseVoltages: new Map(),
+        gridFrequencyHz: null,
+        workMode: null,
+        systemState: null,
+        controlMode: null,
+        backupReservePercent: null,
+        socCeilingPercent: null,
+        stormGuard: null,
+        powerSavingMode: null,
+        powerSavingEntryW: null,
+        powerSavingExitW: null,
     };
+
+    // Statusfelder des vollen Snapshots - nur setzen, was der Rahmen traegt.
+    if (f.has(10)) {
+        result.backupReservePercent = num(f, 10);
+    }
+    if (f.has(92)) {
+        result.socCeilingPercent = num(f, 92);
+    }
+    const ems = f.get(3)?.[0];
+    if (ems instanceof Uint8Array) {
+        const e = decodeFields(ems);
+        if (e.has(2)) {
+            // 0 ist kein Modus - wie in ecoflow-energy-ha ausgelassen.
+            const modus = num(e, 2);
+            if (modus !== 0) {
+                result.workMode = zustand(PO2_WORK_MODES, modus);
+            }
+        }
+        if (e.has(3)) {
+            result.systemState = zustand(PO2_SYSTEM_STATES, num(e, 3));
+        }
+        if (e.has(10)) {
+            result.controlMode = zustand(PO2_CONTROL_MODES, num(e, 10));
+        }
+    }
+    const sturm = f.get(21)?.[0];
+    if (sturm instanceof Uint8Array) {
+        // Nur 21.1 ist der Schalter aus der App; 21.2/21.3 sind ungeklaert.
+        const s = decodeFields(sturm);
+        if (s.has(1)) {
+            result.stormGuard = num(s, 1) === 1;
+        }
+    }
+    const sparen = f.get(67)?.[0];
+    if (sparen instanceof Uint8Array) {
+        const s = decodeFields(sparen);
+        if (s.has(1)) {
+            result.powerSavingMode = zustand(PO2_POWER_SAVING_MODES, num(s, 1));
+        }
+        if (s.has(2)) {
+            result.powerSavingEntryW = num(s, 2);
+        }
+        if (s.has(3)) {
+            result.powerSavingExitW = num(s, 3);
+        }
+    }
 
     // Feld 65 = Systemzusammenfassung: 4=PV, 7=Netz (~0 bei Nulleinspeisung, pos=Bezug),
     // 15/18=verbleibende Energie Wh, 17=System-SoC, 20=Batterieleistung (signiert).
@@ -506,6 +660,40 @@ function decodePo2Telemetry(pdata: Uint8Array): DecodedPo2Telemetry {
                 result.phases.set(idx, phase);
             }
         }
+        /*
+         * 4.4 = Netzphasen: je Eintrag 1=Spannung, 3=Frequenz, 5=Phasenindex.
+         * Strom (2) und Leistung (4) folgen laut ecoflow-energy-ha nicht dem
+         * Netzzaehler und werden nicht gelesen. Die Frequenz kommt aus dem
+         * Phase-A-Eintrag, auch als 0 - so zeigt ein Netzausfall 0 Hz neben 0 V
+         * statt der letzten Frequenz. Nur ohne Frequenz in Phase A springt die
+         * erste andere Phase mit einem Wert ueber 0 ein.
+         */
+        const gridBlocks = (p.get(4) ?? []).filter((b): b is Uint8Array => b instanceof Uint8Array);
+        if (gridBlocks.length > 0) {
+            let freqA: number | null = null;
+            let freqSonst: number | null = null;
+            for (const entryRaw of gridBlocks.flatMap(b => decodeFields(b).get(1) ?? [])) {
+                if (!(entryRaw instanceof Uint8Array)) {
+                    continue;
+                }
+                const e = decodeFields(entryRaw);
+                const idx = num(e, 5);
+                if (idx < 1 || idx > 3) {
+                    continue;
+                }
+                if (e.has(1)) {
+                    result.gridPhaseVoltages.set(idx, num(e, 1));
+                }
+                if (e.has(3)) {
+                    if (idx === 1) {
+                        freqA ??= num(e, 3);
+                    } else if (freqSonst === null && num(e, 3) > 0) {
+                        freqSonst = num(e, 3);
+                    }
+                }
+            }
+            result.gridFrequencyHz = freqA ?? freqSonst;
+        }
         const pvBlock = p.get(14)?.[0];
         if (pvBlock instanceof Uint8Array) {
             for (const entryRaw of decodeFields(pvBlock).get(1) ?? []) {
@@ -622,6 +810,27 @@ function decodePo2BatteryPack(pdata: Uint8Array): DecodedPo2BatteryPack | null {
     };
 }
 
+/** Legt einen spaeteren 254/39-Header ueber einen frueheren: nur Vorhandenes gewinnt. */
+function mergePo2Telemetry(alt: DecodedPo2Telemetry, neu: DecodedPo2Telemetry): DecodedPo2Telemetry {
+    const merged = { ...alt };
+    for (const key of Object.keys(neu) as Array<keyof DecodedPo2Telemetry>) {
+        const v = neu[key];
+        if (v instanceof Map) {
+            continue;
+        }
+        if (v !== null) {
+            (merged as Record<string, unknown>)[key] = v;
+        }
+    }
+    merged.phases = new Map(alt.phases);
+    for (const [idx, ph] of neu.phases) {
+        merged.phases.set(idx, { ...merged.phases.get(idx), ...ph });
+    }
+    merged.pvStrings = new Map([...alt.pvStrings, ...neu.pvStrings]);
+    merged.gridPhaseVoltages = new Map([...alt.gridPhaseVoltages, ...neu.gridPhaseVoltages]);
+    return merged;
+}
+
 /** Dekodiert eine rohe MQTT-Payload vom Topic /app/device/property/{SN}. */
 export function decodeMqttPayload(raw: Uint8Array): DecodedMessage {
     const result: DecodedMessage = { batteryPacks: [], po2BatteryPacks: [] };
@@ -649,7 +858,10 @@ export function decodeMqttPayload(raw: Uint8Array): DecodedMessage {
         } else if (cmdFunc === 96 && cmdId === 33) {
             result.energyStream = decodeEnergyStream(pdata);
         } else if (cmdFunc === 254 && cmdId === 39) {
-            result.po2Telemetry = decodePo2Telemetry(pdata);
+            // Ein Rahmen kann mehrere 254/39-Header buendeln (voller Snapshot):
+            // zusammenfuehren statt den vorigen zu ueberschreiben.
+            const t = decodePo2Telemetry(pdata);
+            result.po2Telemetry = result.po2Telemetry ? mergePo2Telemetry(result.po2Telemetry, t) : t;
         } else if (cmdFunc === 254 && cmdId === 46) {
             const pack = decodePo2BatteryPack(pdata);
             if (pack) {

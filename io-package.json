@@ -1,8 +1,21 @@
 {
   "common": {
     "name": "ecoflow-powerocean",
-    "version": "0.6.3",
+    "version": "0.7.0",
     "news": {
+      "0.7.0": {
+        "en": "Ocean 2: operating mode, system state, backup reserve, storm guard, power saving mode, grid voltages and frequency (read-only)",
+        "de": "Ocean 2: Arbeitsmodus, Systemzustand, Backup-Reserve, Sturmwächter, Energiesparmodus, Netzspannungen und Netzfrequenz (nur lesend)",
+        "ru": "Ocean 2: режим работы, состояние системы, резерв, защита от шторма, энергосбережение, напряжения и частота сети (только чтение)",
+        "pt": "Ocean 2: modo de operação, estado do sistema, reserva, proteção contra tempestades, modo de poupança, tensões e frequência da rede (só leitura)",
+        "nl": "Ocean 2: bedrijfsmodus, systeemstatus, back-upreserve, stormbewaking, energiebesparing, netspanningen en netfrequentie (alleen lezen)",
+        "fr": "Ocean 2 : mode de fonctionnement, état du système, réserve, protection tempête, mode économie, tensions et fréquence du réseau (lecture seule)",
+        "it": "Ocean 2: modalità operativa, stato del sistema, riserva, protezione tempeste, risparmio energetico, tensioni e frequenza di rete (sola lettura)",
+        "es": "Ocean 2: modo de funcionamiento, estado del sistema, reserva, protección contra tormentas, ahorro de energía, tensiones y frecuencia de red (solo lectura)",
+        "pl": "Ocean 2: tryb pracy, stan systemu, rezerwa, ochrona przed burzą, tryb oszczędzania, napięcia i częstotliwość sieci (tylko odczyt)",
+        "uk": "Ocean 2: режим роботи, стан системи, резерв, захист від шторму, енергозбереження, напруги та частота мережі (лише читання)",
+        "zh-cn": "Ocean 2：运行模式、系统状态、备用电量、风暴防护、节能模式、电网电压和频率（只读）"
+      },
       "0.6.3": {
         "en": "RE42 and RE43: inverter output and phase active power now read with the right sign",
         "de": "RE42 und RE43: Wechselrichter-Ausgang und Phasen-Wirkleistung jetzt mit richtigem Vorzeichen",
