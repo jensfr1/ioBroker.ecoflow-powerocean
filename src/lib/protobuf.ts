@@ -831,7 +831,46 @@ function mergePo2Telemetry(alt: DecodedPo2Telemetry, neu: DecodedPo2Telemetry): 
     return merged;
 }
 
-/** Dekodiert eine rohe MQTT-Payload vom Topic /app/device/property/{SN}. */
+function encodeVarint(value: number): number[] {
+    const out: number[] = [];
+    while (value > 0x7f) {
+        out.push((value & 0x7f) | 0x80);
+        value = Math.floor(value / 128);
+    }
+    out.push(value);
+    return out;
+}
+
+function encodeFieldVarint(num: number, value: number): number[] {
+    return [...encodeVarint(num << 3), ...encodeVarint(value)];
+}
+
+function encodeFieldBytes(num: number, value: number[]): number[] {
+    return [...encodeVarint((num << 3) | 2), ...encodeVarint(value.length), ...value];
+}
+
+/**
+ * Anfrage nach dem kompletten Geraetezustand; die Antwort kommt auf
+ * .../thing/property/get_reply. Ein Header ohne pdata, cmdFunc und cmdId:
+ * src=32, dest=32, seq, from="app" - so fragt auch die EcoFlow-App. Reine
+ * Leseanfrage.
+ *
+ * Wozu: Den System-Ladestand (65.17) sendet das Geraet sonst nur, wenn er
+ * sich aendert; ruht die Batterie an der Notstromreserve, kommt er stundenlang
+ * nicht. Gemessen an einer RE11 am 14.12.2026: ohne Anfrage 40 s lang nichts,
+ * mit Anfrage sofort 49 %, dazu die Statusfelder des vollen Snapshots.
+ */
+export function buildFullStateRequest(seq: number): Uint8Array {
+    const header = [
+        ...encodeFieldVarint(2, 32),
+        ...encodeFieldVarint(3, 32),
+        ...encodeFieldVarint(14, seq % 0x80000000),
+        ...encodeFieldBytes(23, [0x61, 0x70, 0x70]),
+    ];
+    return Uint8Array.from(encodeFieldBytes(1, header));
+}
+
+/** Dekodiert eine rohe MQTT-Payload (property-Topic oder get_reply). */
 export function decodeMqttPayload(raw: Uint8Array): DecodedMessage {
     const result: DecodedMessage = { batteryPacks: [], po2BatteryPacks: [] };
     const outer = decodeFields(raw);

@@ -143,6 +143,15 @@ npx tsx test/live-check.ts <email> <password> <serial>
 
 ## Changelog
 
+### 0.7.1
+
+- **Ocean 2: full state on connect.** The device sends the system state of
+  charge only when it changes, so with the battery resting at the backup
+  reserve it could stay empty for hours. On every connect the adapter now also
+  sends the request the EcoFlow app uses for the full state and listens on
+  `get_reply`; the answer carries the state of charge and the operating
+  status at once (measured on an `RE11`). Read-only: nothing is set
+
 ### 0.7.0
 
 - **Ocean 2: operating status, read-only.** New `status.*` states for the

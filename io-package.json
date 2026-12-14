@@ -1,8 +1,21 @@
 {
   "common": {
     "name": "ecoflow-powerocean",
-    "version": "0.7.0",
+    "version": "0.7.1",
     "news": {
+      "0.7.1": {
+        "en": "Ocean 2: ask for the full state on connect, so the state of charge and the operating status appear at once instead of only on the next change",
+        "de": "Ocean 2: fragt beim Verbinden den vollen Zustand ab, damit Ladestand und Betriebszustand sofort erscheinen statt erst bei der nächsten Änderung",
+        "ru": "Ocean 2: при подключении запрашивается полное состояние, поэтому уровень заряда и рабочий статус появляются сразу, а не при следующем изменении",
+        "pt": "Ocean 2: pede o estado completo ao ligar, para que o nível de carga e o estado de funcionamento apareçam logo e não só na próxima alteração",
+        "nl": "Ocean 2: vraagt bij het verbinden de volledige status op, zodat laadtoestand en bedrijfsstatus meteen verschijnen in plaats van pas bij de volgende wijziging",
+        "fr": "Ocean 2 : demande l'état complet à la connexion, pour que l'état de charge et l'état de fonctionnement apparaissent tout de suite et non au prochain changement",
+        "it": "Ocean 2: alla connessione richiede lo stato completo, così stato di carica e stato operativo compaiono subito e non solo alla prossima variazione",
+        "es": "Ocean 2: solicita el estado completo al conectar, para que el estado de carga y el estado de funcionamiento aparezcan de inmediato y no solo con el próximo cambio",
+        "pl": "Ocean 2: przy połączeniu pobiera pełny stan, dzięki czemu poziom naładowania i stan pracy pojawiają się od razu, a nie dopiero przy następnej zmianie",
+        "uk": "Ocean 2: під час підключення запитується повний стан, тож рівень заряду та робочий статус з'являються одразу, а не під час наступної зміни",
+        "zh-cn": "Ocean 2：连接时请求完整状态，电量和运行状态会立即显示，而不必等到下一次变化"
+      },
       "0.7.0": {
         "en": "Ocean 2: operating mode, system state, backup reserve, storm guard, power saving mode, grid voltages and frequency (read-only)",
         "de": "Ocean 2: Arbeitsmodus, Systemzustand, Backup-Reserve, Sturmwächter, Energiesparmodus, Netzspannungen und Netzfrequenz (nur lesend)",

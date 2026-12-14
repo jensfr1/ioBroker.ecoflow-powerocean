@@ -16,10 +16,13 @@ exports.EcoflowClient = void 0;
  *   1. POST /auth/login                       -> Token + userId
  *   2. GET  /iot-auth/app/certification       -> MQTT-Zugangsdaten
  *   3. Subscribe /app/device/property/{SN}    -> Protobuf-Telemetrie
+ *      und .../thing/property/get_reply       -> Antworten auf Anfragen
  *   4. Publish  .../thing/property/get        -> "latestQuotas" als Weckruf
+ *   5. Publish  .../thing/property/get        -> Anfrage nach dem vollen Zustand
  *
  * Schritt 4 ist zwingend: Ohne diesen Trigger sendet das Geraet nichts,
- * solange keine EcoFlow-App geoeffnet ist.
+ * solange keine EcoFlow-App geoeffnet ist. Schritt 5 liefert Werte, die das
+ * Geraet sonst nur bei einer Aenderung schickt, allen voran den Ladestand.
  */
 const mqtt_1 = __importDefault(require("mqtt"));
 const node_crypto_1 = require("node:crypto");
@@ -115,13 +118,14 @@ class EcoflowClient {
             this.reconnectCount = 0;
             this.options.log.info('MQTT connected');
             this.options.onConnectionChange(true);
-            client.subscribe(propertyTopic, err => {
+            client.subscribe([propertyTopic, `${getTopic}_reply`], err => {
                 if (err) {
                     this.options.log.error(`Subscribe failed: ${err.message}`);
                     return;
                 }
                 this.options.log.debug(`Subscribed to ${propertyTopic}`);
                 this.requestLatestQuotas(getTopic);
+                this.requestFullState(getTopic);
             });
         });
         client.on('message', (_topic, payload) => this.handleMessage(payload));
@@ -179,6 +183,16 @@ class EcoflowClient {
             params: {},
             version: '1.0',
         }));
+    }
+    /**
+     * Fragt den kompletten Zustand ab (Antwort auf get_reply). Reine
+     * Leseanfrage; liefert den Ladestand sofort statt erst bei einer Aenderung.
+     */
+    requestFullState(topic) {
+        if (!this.client?.connected) {
+            return;
+        }
+        this.client.publish(topic, Buffer.from((0, protobuf_1.buildFullStateRequest)(Date.now())));
     }
     handleMessage(payload) {
         try {

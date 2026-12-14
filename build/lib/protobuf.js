@@ -13,6 +13,7 @@
  */
 Object.defineProperty(exports, "__esModule", { value: true });
 exports.PO2_LABELS_DE = exports.PO2_POWER_SAVING_MODES = exports.PO2_CONTROL_MODES = exports.PO2_SYSTEM_STATES = exports.PO2_WORK_MODES = void 0;
+exports.buildFullStateRequest = buildFullStateRequest;
 exports.decodeMqttPayload = decodeMqttPayload;
 function readVarint(data, pos) {
     let result = 0;
@@ -680,7 +681,42 @@ function mergePo2Telemetry(alt, neu) {
     merged.gridPhaseVoltages = new Map([...alt.gridPhaseVoltages, ...neu.gridPhaseVoltages]);
     return merged;
 }
-/** Dekodiert eine rohe MQTT-Payload vom Topic /app/device/property/{SN}. */
+function encodeVarint(value) {
+    const out = [];
+    while (value > 0x7f) {
+        out.push((value & 0x7f) | 0x80);
+        value = Math.floor(value / 128);
+    }
+    out.push(value);
+    return out;
+}
+function encodeFieldVarint(num, value) {
+    return [...encodeVarint(num << 3), ...encodeVarint(value)];
+}
+function encodeFieldBytes(num, value) {
+    return [...encodeVarint((num << 3) | 2), ...encodeVarint(value.length), ...value];
+}
+/**
+ * Anfrage nach dem kompletten Geraetezustand; die Antwort kommt auf
+ * .../thing/property/get_reply. Ein Header ohne pdata, cmdFunc und cmdId:
+ * src=32, dest=32, seq, from="app" - so fragt auch die EcoFlow-App. Reine
+ * Leseanfrage.
+ *
+ * Wozu: Den System-Ladestand (65.17) sendet das Geraet sonst nur, wenn er
+ * sich aendert; ruht die Batterie an der Notstromreserve, kommt er stundenlang
+ * nicht. Gemessen an einer RE11 am 14.12.2026: ohne Anfrage 40 s lang nichts,
+ * mit Anfrage sofort 49 %, dazu die Statusfelder des vollen Snapshots.
+ */
+function buildFullStateRequest(seq) {
+    const header = [
+        ...encodeFieldVarint(2, 32),
+        ...encodeFieldVarint(3, 32),
+        ...encodeFieldVarint(14, seq % 0x80000000),
+        ...encodeFieldBytes(23, [0x61, 0x70, 0x70]),
+    ];
+    return Uint8Array.from(encodeFieldBytes(1, header));
+}
+/** Dekodiert eine rohe MQTT-Payload (property-Topic oder get_reply). */
 function decodeMqttPayload(raw) {
     const result = { batteryPacks: [], po2BatteryPacks: [] };
     const outer = decodeFields(raw);
